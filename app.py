@@ -7,7 +7,7 @@ import joblib
 import pandas as pd
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from database import initialize, log_request
 from schema import PatientInput, FEATURES
@@ -33,7 +33,11 @@ class PredictResponse(BaseModel):
     probabilities: dict[str, float]
     disclaimer: str
 
-@app.get('/health')
+@app.get('/', include_in_schema=False)
+def root():
+    return RedirectResponse(url='/docs')
+
+@app.get('/health', include_in_schema=False)
 def health():
     return {'status': 'ok', 'model_loaded': app.state.model is not None}
 
