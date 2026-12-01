@@ -1,5 +1,7 @@
 # Diabetes Risk Prediction API — FastAPI + SQLite
 
+### Live Demo Link: https://ml-model-served-via-fastapi-with.onrender.com/docs
+
 A complete **educational ML-serving assignment** built with FastAPI, a scikit-learn Random Forest pipeline, Pydantic validation, and automatic SQLite audit logging. **Not a medical device, diagnostic tool, or medical advice.**
 
 ## Features
@@ -67,9 +69,6 @@ Training: clean column names, remove exact duplicate questionnaires including ta
 uvicorn app:app --reload
 ```
 
-Interactive docs: http://127.0.0.1:8000/docs
-
-Health check: http://127.0.0.1:8000/health
 
 ### 3. Make requests
 
