@@ -6,7 +6,12 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    roc_auc_score,
+)
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
@@ -40,7 +45,7 @@ def train():
     y = y.astype(str).str.strip().str.title()
     valid = X.notna().all(axis=1) & y.isin(['Positive', 'Negative'])
     X, y = X.loc[valid], y.loc[valid]
-    # Exact duplicates may occur naturally in questionnaire records; removed as in our previous exercise.
+    # Remove exact duplicate questionnaires before splitting to reduce duplicate leakage.
     combined = X.copy()
     combined['class'] = y
     combined = combined.drop_duplicates().reset_index(drop=True)
@@ -58,6 +63,9 @@ def train():
     ])
     pipeline.fit(X_train, y_train)
     predictions = pipeline.predict(X_test)
+    positive_index = list(pipeline.classes_).index('Positive')
+    positive_probabilities = pipeline.predict_proba(X_test)[:, positive_index]
+
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(pipeline, MODEL_PATH)
     report = {
@@ -66,12 +74,20 @@ def train():
         'training_records': int(len(X_train)),
         'test_records': int(len(X_test)),
         'accuracy': float(accuracy_score(y_test, predictions)),
-        'classification_report': classification_report(y_test, predictions, output_dict=True, zero_division=0),
-        'note': 'Demonstration model, not validated for medical use.'
+        'roc_auc': float(roc_auc_score((y_test == 'Positive').astype(int), positive_probabilities)),
+        'confusion_matrix_labels': ['Negative', 'Positive'],
+        'confusion_matrix': confusion_matrix(
+            y_test, predictions, labels=['Negative', 'Positive']
+        ).tolist(),
+        'classification_report': classification_report(
+            y_test, predictions, output_dict=True, zero_division=0
+        ),
+        'note': 'Single stratified holdout result; demonstration model, not validated for medical use.'
     }
     (ROOT/'models'/'training_metrics.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     print(f'Model saved: {MODEL_PATH}')
     print(f'Test accuracy (random holdout; not clinical validation): {report["accuracy"]:.3f}')
+    print(f'Test ROC-AUC: {report["roc_auc"]:.3f}')
     print(f'Rows used after de-duplication: {len(X)}')
 
 if __name__ == '__main__':
