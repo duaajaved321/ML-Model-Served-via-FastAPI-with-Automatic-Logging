@@ -1,164 +1,186 @@
-# Diabetes Risk Prediction API — FastAPI + SQLite
+# Diabetes Risk Prediction API
 
-### Live Demo Link: https://ml-model-served-via-fastapi-with.onrender.com/docs
+A machine learning model-serving project that exposes a diabetes-risk prediction pipeline through a **FastAPI REST API**. It demonstrates how to accept structured input, validate requests, return predictions, and keep an audit record of API activity.
 
-A complete **educational ML-serving assignment** built with FastAPI, a scikit-learn Random Forest pipeline, Pydantic validation, and automatic SQLite audit logging. **Not a medical device, diagnostic tool, or medical advice.**
+> **Educational project only.** This API is not a medical device and must not be used for diagnosis, screening, treatment, or health decisions.
 
-## Features
+**Tech stack:** Python · FastAPI · scikit-learn · Pydantic · SQLite · pytest
 
-- `POST /predict` accepts 16 fields (age, gender, 14 binary symptom responses) and returns the predicted class plus `Positive`/`Negative` class probabilities.
-- Pydantic rejects invalid types, unknown keys, missing fields, and age outside 1–120; validation errors use HTTP 422.
-- Each successful prediction is logged as HTTP 200; invalid request is logged as HTTP 422; inference errors are logged as HTTP 500.
-- SQLite records UTC timestamp, request UUID, outcome, HTTP status, predicted class or error category **without saving raw patient answers**.
-- `GET /health` confirms server and model are ready.
-- Training code uses the **actual UCI dataset ID 529** when executed with internet access; test suite uses **synthetic data only**, independent of UCI availability.
+## Project overview
 
-## Project files
+The API accepts a patient's age, gender, and 14 yes/no symptom responses. It sends valid input to a scikit-learn pipeline and returns a predicted class with model probabilities.
 
-```text
-app.py                     API, validation handler and prediction logic
-database.py                SQLite table and inserts
-schema.py                  Strict request body fields
-train_model.py             Fetch UCI ID 529, train Random Forest, save model
-models/                    Trained model and metrics appear here after training
-audit_report.py            Print the 20 latest audit rows and totals
-examples/valid_request.json
-examples/invalid_request.json
-examples/audit_demo.txt    Evidence from real test requests, synthetic TEST MODEL
-tests/test_app.py           4 FastAPI / SQLite tests
-requirements.txt
-.gitignore
-README.md
+Key features:
+- **ML model serving:** exposes a Random Forest classification pipeline through `POST /predict`.
+- **Input validation:** checks required fields, data types, allowed values, and age range before prediction.
+- **Prediction response:** returns a prediction, class probabilities, and a unique request ID.
+- **Automatic audit logging:** records successful and failed prediction requests in SQLite.
+- **Privacy-conscious logging:** stores request metadata, not the patient's questionnaire answers.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Client sends JSON] --> B[FastAPI validates input]
+    B -->|Valid| C[Scikit-learn pipeline]
+    C --> D[Prediction response]
+    B -->|Invalid| E[HTTP 422 response]
+    D --> F[SQLite audit log]
+    E --> F
 ```
 
-## Setup (Windows PowerShell / VS Code)
+## API endpoints
 
-From the extracted project directory:
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/predict` | Validate input and return a diabetes-risk prediction |
+| `GET` | `/health` | Check whether the API and model are ready |
 
-```powershell
-conda create -n diabetes_api python=3.11 -y
-conda activate diabetes_api
-python -m pip install -r requirements.txt
-```
+FastAPI's interactive API documentation is available at `/docs` when the application is running.
 
-Or without Conda:
+## Example request
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
+The request contains 16 fields: `age`, `gender`, and 14 symptom responses using `Yes` or `No`.
 
-### 1. Train and save the model
+Use the complete sample request in [`examples/valid_request.json`](examples/valid_request.json).
 
-Requires internet access **once**, to fetch UCI dataset 529:
+## Example response
 
-```powershell
-python train_model.py
-```
-
-This creates `models/diabetes_pipeline.joblib` and `models/training_metrics.json` locally. The saved pipeline includes **one-hot preprocessing and the model**, so the API accepts human-readable `Yes`/`No` values rather than manually encoded columns.
-
-Training: clean column names, remove exact duplicate questionnaires including target, stratified 80/20 split (`random_state=42`), OneHotEncoder, RandomForestClassifier. `training_metrics.json` contains test accuracy and classification metrics. **A single random split on this small dataset cannot establish real-world/clinical performance**.
-
-> The ZIP deliberately does not contain a model falsely described as trained on the UCI data. The creation environment could not access the UCI download. Run `python train_model.py` on an internet-connected PC to obtain your actual trained model. The included FastAPI tests have already passed using a clearly identified *synthetic test model*.
-
-### 2. Start the API
-
-```powershell
-uvicorn app:app --reload
-```
-
-
-### 3. Make requests
-
-**Valid JSON body** (`POST http://127.0.0.1:8000/predict`):
+The response includes a generated request ID, a predicted class, class probabilities, and an educational-use disclaimer.
 
 ```json
 {
-  "age": 45,
-  "gender": "Male",
-  "polyuria": "Yes",
-  "polydipsia": "Yes",
-  "sudden_weight_loss": "No",
-  "weakness": "Yes",
-  "polyphagia": "No",
-  "genital_thrush": "No",
-  "visual_blurring": "Yes",
-  "itching": "No",
-  "irritability": "No",
-  "delayed_healing": "No",
-  "partial_paresis": "No",
-  "muscle_stiffness": "No",
-  "alopecia": "No",
-  "obesity": "No"
-}
-```
-
-In PowerShell:
-
-```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:8000/predict -Method Post -ContentType 'application/json' -InFile examples/valid_request.json
-```
-
-Response **shape** (illustrative values; actual results depend on the trained model):
-
-```json
-{
-  "request_id": "<generated-uuid>",
-  "prediction": "Positive",
-  "probabilities": {"Negative": 0.12, "Positive": 0.88},
+  "request_id": "<generated-request-id>",
+  "prediction": "<Positive-or-Negative>",
+  "probabilities": {
+    "Negative": "<model probability>",
+    "Positive": "<model probability>"
+  },
   "disclaimer": "Educational demonstration only; not a medical diagnosis or screening tool."
 }
 ```
 
-Invalid request (age negative and many required fields absent):
+The values above show the response structure only; they are not measured model results.
 
-```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:8000/predict -Method Post -ContentType 'application/json' -InFile examples/invalid_request.json
-```
+## Input validation and audit logging
 
-FastAPI returns **422 Unprocessable Entity**, with `request_id` and a list of validation issues. PowerShell may display an HTTP error for a non-2xx status; that is expected.
+Invalid requests are rejected before reaching the model. For example, the API rejects missing fields, unexpected fields, unsupported values, and ages outside 1–120.
 
-Or send both requests via the interactive `/docs` page.
+| Request outcome | HTTP status | What is recorded |
+| --- | ---: | --- |
+| Prediction completed | `200` | Request ID, UTC timestamp, outcome, predicted class |
+| Invalid input | `422` | Request ID, UTC timestamp, validation error category |
+| Prediction error | `500` | Request ID, UTC timestamp, inference error category |
 
-### 4. Show audit trail
+The SQLite audit table does **not** store raw questionnaire answers. Use `python audit_report.py` to inspect the latest audit records locally.
 
-```powershell
-python audit_report.py
-```
+## Model training and evaluation
 
-A separate SQLite `audit.db` will be created in the project root. Each prediction attempt creates one row:
+The training script uses the **Early Stage Diabetes Risk Prediction dataset (UCI dataset ID 529)**.
 
-| HTTP | Outcome | Logged data |
-| --- | --- | --- |
-| 200 | success | request ID, timestamp, predicted class |
-| 422 | failed | request ID, timestamp, `RequestValidationError` |
-| 500 | failed | request ID, timestamp, `PredictionError` |
+Training workflow:
+1. Download the dataset from the UCI Machine Learning Repository.
+2. Clean the feature names and prepare the input columns.
+3. Apply one-hot encoding to categorical features.
+4. Train a Random Forest classifier using a stratified 80/20 train-test split.
+5. Save the trained pipeline and evaluation report in the `models/` folder.
 
-See [`examples/audit_demo.txt`](examples/audit_demo.txt) for an audit demonstration from integration tests executed against **a synthetic training fixture**. Your UCI-trained run will produce new timestamps and UUIDs.
+Run `python train_model.py` to create:
+- `models/diabetes_pipeline.joblib` — the trained preprocessing and prediction pipeline.
+- `models/training_metrics.json` — test accuracy and classification metrics.
 
-The endpoint **does not expose audit records publicly**; use `audit_report.py` on the server for inspection. SQL queries use placeholders rather than direct string concatenation.
+**Current results status:** the trained UCI model and its evaluation metrics are not included in this repository. No accuracy score is claimed here. The model and metrics are generated when the training script is run with internet access.
 
-### 5. Automated tests
+## Testing
 
-```powershell
+The project includes four automated tests covering:
+- Successful prediction and probability output.
+- Validation errors and their audit records.
+- Rejection of unexpected input fields.
+- The health endpoint.
+
+**Test note:** the four tests passed using a locally generated synthetic test model. They verify API behavior and SQLite logging; they do not measure the predictive performance of a model trained on the UCI dataset.
+
+Run the tests with:
+
+```bash
 python -m pytest -q
 ```
 
-Tests cover successful prediction and probability sum, validation failures logged with 422, extra-field rejection, and health check. **Four tests passed locally** on the provided project. Tests train an artificial fixture model, not the UCI model, so these tests verify **API behavior**, not predictive accuracy.
+## Run locally
 
-## Limitations and ethics
+### 1. Clone the repository
 
-- Medical demonstration only. A questionnaire prediction is **not diabetes diagnosis** and should not be used to guide treatment or health decisions.
-- UCI dataset was collected in one hospital setting and is small; risk of sample bias and weak out-of-sample generalization.
-- The returned model probabilities are **not calibrated clinical risk estimates**.
-- One stratified holdout score is not clinical validation. Near-identical records, selection bias, feature reliability and dataset shifts can inflate apparent performance.
-- Validation bounds (`age` 1–120, `Male/Female`, `Yes/No`) reflect the API contract rather than all human possibilities; the original dataset has its own demographics and limitations.
-- SQLite is reasonable for small, single-instance projects, not high-throughput distributed traffic.
-- Audit records exclude questionnaire answers for privacy, but production deployment needs authentication, TLS, retention controls, logging monitoring, and explicit data policies.
-- There is no live public hosting; this is a locally served deployable API.
+```bash
+git clone https://github.com/duaajaved321/ML-Model-Served-via-FastAPI-with-Automatic-Logging.git
+cd ML-Model-Served-via-FastAPI-with-Automatic-Logging
+```
 
-## Data attribution
+### 2. Create an environment and install dependencies
 
-Early Stage Diabetes Risk Prediction Dataset, UCI Machine Learning Repository (2020), DOI: https://doi.org/10.24432/C5VG8H ; licensed CC BY 4.0. Dataset originally recorded from questionnaires at Sylhet Diabetes Hospital, Bangladesh. The training script fetches this dataset from the authoritative repository; no personal medical records are included in this ZIP.
+```bash
+python -m venv .venv
+```
+
+On Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+### 3. Train the model
+
+This step requires internet access to download UCI dataset 529.
+
+```bash
+python train_model.py
+```
+
+### 4. Start the API
+
+```bash
+uvicorn app:app --reload
+```
+
+Open `http://127.0.0.1:8000/docs` to explore and test the API.
+
+### 5. View the audit log
+
+After sending requests, run:
+
+```bash
+python audit_report.py
+```
+
+## Project structure
+
+```text
+app.py                 FastAPI endpoints and prediction logic
+schema.py              Request fields and validation rules
+database.py            SQLite audit logging
+train_model.py         Dataset download, model training, and evaluation
+audit_report.py        Prints recent audit records
+examples/              Sample valid and invalid requests
+tests/                 Automated API tests
+requirements.txt       Project dependencies
+models/                Generated model and metrics (after training)
+```
+
+## Dataset
+
+Early Stage Diabetes Risk Prediction Dataset, UCI Machine Learning Repository (dataset ID 529).
+
+- DOI: [10.24432/C5VG8H](https://doi.org/10.24432/C5VG8H)
+- License: CC BY 4.0
+
+The dataset was collected through questionnaires at a hospital in Bangladesh. It is small and has limitations, so results from this dataset should not be treated as evidence of real-world clinical performance.
+
+## Limitations
+
+- This is an educational demonstration, not a validated medical or screening tool.
+- The dataset is small and may not represent other populations or healthcare settings.
+- A single train-test split cannot establish reliable real-world performance.
+- Returned probabilities are not calibrated clinical risk estimates.
+- SQLite is suitable for this small project, not a high-traffic distributed service.
+- A production system would also need authentication, secure deployment, monitoring, and clear data-retention policies.
