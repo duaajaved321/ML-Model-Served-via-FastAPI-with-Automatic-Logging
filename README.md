@@ -2,6 +2,10 @@
 
 A machine learning model-serving project that exposes a diabetes-risk prediction pipeline through a **FastAPI REST API**. It demonstrates how to accept structured input, validate requests, return predictions, and keep an audit record of API activity.
 
+<badge color="success">Live API</badge>
+
+**[Open the live API documentation](https://ml-model-served-via-fastapi-with.onrender.com/docs)**
+
 > **Educational project only.** This API is not a medical device and must not be used for diagnosis, screening, treatment, or health decisions.
 
 **Tech stack:** Python · FastAPI · scikit-learn · Pydantic · SQLite · pytest
@@ -36,7 +40,7 @@ flowchart LR
 | `POST` | `/predict` | Validate input and return a diabetes-risk prediction |
 | `GET` | `/health` | Check whether the API and model are ready |
 
-FastAPI's interactive API documentation is available at `/docs` when the application is running.
+FastAPI's interactive API documentation is available at the live link above or at `/docs` when running locally.
 
 ## Example request
 
@@ -62,6 +66,51 @@ The response includes a generated request ID, a predicted class, class probabili
 
 The values above show the response structure only; they are not measured model results.
 
+## Model and evaluation
+
+**Model:** `RandomForestClassifier` inside a scikit-learn `Pipeline`.
+
+| Setting | Value |
+| --- | --- |
+| Preprocessing | One-hot encoding for categorical features |
+| Classifier | Random Forest |
+| Number of trees | 120 |
+| Class weighting | Balanced |
+| Random seed | 42 |
+| Data split | Stratified 80% train / 20% test |
+| Duplicate handling | Exact duplicate questionnaires removed before splitting |
+
+### Holdout benchmark
+
+The following benchmark was reproduced using a public copy of the UCI Early Stage Diabetes Risk Prediction dataset (ID 529), with the same feature preparation, duplicate-removal rule, split settings, and Random Forest configuration described above.
+
+| Metric | Score |
+| --- | ---: |
+| Accuracy | **90.20%** |
+| Precision (Positive class) | 96.88% |
+| Recall (Positive class) | 88.57% |
+| F1-score (Positive class) | 92.54% |
+| ROC-AUC | 95.89% |
+| Macro F1-score | 89.13% |
+
+**Evaluation sample:** 251 unique records after exact-duplicate removal; 200 training records and 51 test records. The test set contained 35 Positive and 16 Negative records.
+
+Confusion matrix (actual rows, predicted columns):
+
+|  | Predicted Negative | Predicted Positive |
+| --- | ---: | ---: |
+| Actual Negative | 15 | 1 |
+| Actual Positive | 4 | 31 |
+
+**How to read this:** accuracy is the share of correct predictions. Precision measures how often Positive predictions were correct; recall measures how many actual Positive records were found. ROC-AUC measures how well the model separates the two classes across thresholds.
+
+**Reproducibility note:** these are measured holdout results from a reproduction of the repository's stated training setup, not a guarantee of future performance or a clinical result. Scores can change if the dataset copy, duplicate handling, train/test split, random seed, library versions, or model settings change. The deployed API's live prediction behavior is separate from this benchmark, and its currently loaded model has not been independently inspected.
+
+The training script saves the model and a metrics report when run:
+
+- `models/diabetes_pipeline.joblib` — trained preprocessing and prediction pipeline.
+- `models/training_metrics.json` — test accuracy, ROC-AUC, confusion matrix, and classification metrics.
+
 ## Input validation and audit logging
 
 Invalid requests are rejected before reaching the model. For example, the API rejects missing fields, unexpected fields, unsupported values, and ages outside 1–120.
@@ -74,23 +123,6 @@ Invalid requests are rejected before reaching the model. For example, the API re
 
 The SQLite audit table does **not** store raw questionnaire answers. Use `python audit_report.py` to inspect the latest audit records locally.
 
-## Model training and evaluation
-
-The training script uses the **Early Stage Diabetes Risk Prediction dataset (UCI dataset ID 529)**.
-
-Training workflow:
-1. Download the dataset from the UCI Machine Learning Repository.
-2. Clean the feature names and prepare the input columns.
-3. Apply one-hot encoding to categorical features.
-4. Train a Random Forest classifier using a stratified 80/20 train-test split.
-5. Save the trained pipeline and evaluation report in the `models/` folder.
-
-Run `python train_model.py` to create:
-- `models/diabetes_pipeline.joblib` — the trained preprocessing and prediction pipeline.
-- `models/training_metrics.json` — test accuracy and classification metrics.
-
-**Current results status:** the trained UCI model and its evaluation metrics are not included in this repository. No accuracy score is claimed here. The model and metrics are generated when the training script is run with internet access.
-
 ## Testing
 
 The project includes four automated tests covering:
@@ -99,7 +131,7 @@ The project includes four automated tests covering:
 - Rejection of unexpected input fields.
 - The health endpoint.
 
-**Test note:** the four tests passed using a locally generated synthetic test model. They verify API behavior and SQLite logging; they do not measure the predictive performance of a model trained on the UCI dataset.
+**Test note:** the four tests passed using a locally generated synthetic test model. They verify API behavior and SQLite logging; they do not measure the predictive performance of the UCI-trained model.
 
 Run the tests with:
 
